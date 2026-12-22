@@ -119,7 +119,7 @@ describe("parsePort - non-integers, floats and decimals", () => {
 
   for (const input of floatCases) {
     it(`throws for float or non-integer ${String(input)}`, () => {
-      expect(() => parsePort(input as unknown as number)).toThrow();
+      expect(() => parsePort(input)).toThrow();
     });
   }
 
