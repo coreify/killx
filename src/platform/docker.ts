@@ -1,13 +1,24 @@
 import { defaultCommandRunner, type CommandRunner } from "./command";
 import type { DockerContainerInfo } from "../types";
 
+const CONTAINER_RUNTIMES = [
+  "docker",
+  "vpnkit",
+  "wslhost",
+  "orbstack",
+  "limactl",
+  "colima",
+  "gvproxy",
+  "rancher",
+  "krunkit",
+  "vfkit",
+];
+
 export function isDockerProcess(processName: string, command = ""): boolean {
   const name = processName.toLowerCase();
   const cmd = command.toLowerCase();
   return (
-    name.includes("docker") ||
-    name.includes("vpnkit") ||
-    name.includes("wslhost") ||
+    CONTAINER_RUNTIMES.some((runtime) => name.includes(runtime)) ||
     cmd.includes("docker-proxy") ||
     cmd.includes("com.docker.backend") ||
     cmd.includes("wslhost")
@@ -56,7 +67,7 @@ export async function findDockerContainerForPort(
 ): Promise<DockerContainerInfo | null> {
   try {
     const stdout = await runner("docker", ["ps", "--format", "{{json .}}"], {
-      timeout: 1000,
+      timeout: 5000,
     });
     const lines = stdout.trim().split("\n");
     for (const rawLine of lines) {
@@ -88,7 +99,7 @@ export async function findDockerContainerForPort(
     const stdout = await runner(
       "docker",
       ["ps", "--format", "{{.ID}}\t{{.Names}}\t{{.Image}}\t{{.Ports}}"],
-      { timeout: 1000 },
+      { timeout: 5000 },
     );
     const lines = stdout.trim().split("\n");
     for (const rawLine of lines) {
@@ -128,5 +139,9 @@ export async function stopDockerContainer(
     args.push("-t", String(timeoutSeconds));
   }
   args.push(container);
-  await runner("docker", args);
+  if (timeoutSeconds === undefined) {
+    await runner("docker", args);
+    return;
+  }
+  await runner("docker", args, { timeout: timeoutSeconds * 1000 + 15_000 });
 }

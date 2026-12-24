@@ -7,7 +7,12 @@ import {
 } from "../errors";
 import { searchProcesses } from "../process/search";
 import { terminateProcess } from "../process/kill";
-import { getAllProcesses, getOwnAncestorPids } from "../process/tree";
+import {
+  getAllProcesses,
+  getOwnAncestorPids,
+  getStartTimes,
+  wasReplaced,
+} from "../process/tree";
 import type { ProcessUsage } from "../types";
 import type { Printer } from "../output";
 
@@ -65,6 +70,9 @@ async function killProcessMatches(
     throw new CliError(EXIT_NOT_FOUND, "• No matching processes");
   }
 
+  const pids = matches.map((match) => match.pid);
+  const before = yes ? new Map<number, string>() : await getStartTimes(pids);
+
   if (!yes) {
     if (process.stdin.isTTY && process.stdout.isTTY) {
       const confirmed = await confirm({
@@ -87,9 +95,11 @@ async function killProcessMatches(
   let killed = 0;
   const currentPid = process.pid;
   const ownAncestors = getOwnAncestorPids(await getAllProcesses());
+  const after = yes ? before : await getStartTimes(pids);
 
   for (const item of matches) {
     if (item.pid === currentPid || ownAncestors.has(item.pid)) continue;
+    if (wasReplaced(item.pid, before, after)) continue;
     try {
       await terminateProcess(item.pid, { force });
       killed++;

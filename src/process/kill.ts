@@ -1,4 +1,5 @@
 import { defaultCommandRunner, type CommandRunner } from "../platform/command";
+import { getStartTimes, wasReplaced } from "./tree";
 import type { SignalName, TerminateOptions } from "../types";
 
 export function isProcessAlive(pid: number): boolean {
@@ -87,6 +88,8 @@ export async function terminateProcess(
     return await forceKill();
   }
 
+  const before = timeoutMs > 0 ? await getStartTimes([pid], runner) : undefined;
+
   await killFn(false);
   const waitTime = timeoutMs > 0 ? timeoutMs : 500;
   const gone = await waitUntilGone(pid, waitTime);
@@ -96,6 +99,10 @@ export async function terminateProcess(
 
   if (timeoutMs <= 0) {
     throw new Error("process is still running");
+  }
+
+  if (before && wasReplaced(pid, before, await getStartTimes([pid], runner))) {
+    return "SIGTERM";
   }
 
   return await forceKill();

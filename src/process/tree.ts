@@ -121,7 +121,7 @@ export function isInteractiveShell(name: string, command: string): boolean {
   return args.every((arg) => arg.startsWith("--") || /^-[^c]*$/.test(arg));
 }
 
-function isDesktopApp(command: string): boolean {
+export function isDesktopApp(command: string): boolean {
   return (
     /^\/(?:(?! [-/]).)*\.app\/Contents\//.test(command) &&
     !/\/Python\.app\//i.test(command)
@@ -199,6 +199,39 @@ export async function getStartTimeForPid(
   } catch {
     return "";
   }
+}
+
+export async function getStartTimes(
+  pids: readonly number[],
+  runner: CommandRunner = defaultCommandRunner,
+): Promise<Map<number, string>> {
+  const startTimes = new Map<number, string>();
+  if (process.platform === "win32" || pids.length === 0) return startTimes;
+  try {
+    const stdout = await runner("ps", [
+      "-o",
+      "pid=,lstart=",
+      "-p",
+      pids.join(","),
+    ]);
+    for (const line of stdout.split("\n")) {
+      const match = /^\s*(\d+)\s+(\S.*?)\s*$/.exec(line);
+      if (match) startTimes.set(Number(match[1]), match[2]!);
+    }
+  } catch {}
+  return startTimes;
+}
+
+export function wasReplaced(
+  pid: number,
+  before: ReadonlyMap<number, string>,
+  after: ReadonlyMap<number, string>,
+): boolean {
+  const original = before.get(pid);
+  const current = after.get(pid);
+  return (
+    original !== undefined && current !== undefined && original !== current
+  );
 }
 
 export async function getAllProcesses(
@@ -500,8 +533,13 @@ export async function terminateProcessTree(
     (pid) => pid > 1 && pid !== process.pid,
   );
 
-  const killAll = (isForce: boolean) => {
-    const reversed = [...allPids].reverse();
+  const startTimes =
+    !force && timeoutMs > 0
+      ? await getStartTimes(allPids, runner)
+      : new Map<number, string>();
+
+  const killAll = (isForce: boolean, pids: readonly number[] = allPids) => {
+    const reversed = [...pids].reverse();
     for (const pid of reversed) {
       try {
         sendSignal(pid, isForce);
@@ -509,10 +547,12 @@ export async function terminateProcessTree(
     }
   };
 
-  const forceKillAll = async (): Promise<SignalName> => {
-    killAll(true);
+  const forceKillAll = async (
+    pids: readonly number[] = allPids,
+  ): Promise<SignalName> => {
+    killAll(true, pids);
     let allGone = true;
-    for (const pid of allPids) {
+    for (const pid of pids) {
       const gone = await waitUntilGone(pid, 2000);
       if (!gone) allGone = false;
     }
@@ -544,5 +584,8 @@ export async function terminateProcessTree(
     throw new Error("process tree is still running");
   }
 
-  return await forceKillAll();
+  const current = await getStartTimes(allPids, runner);
+  return await forceKillAll(
+    allPids.filter((pid) => !wasReplaced(pid, startTimes, current)),
+  );
 }

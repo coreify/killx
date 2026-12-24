@@ -2,7 +2,12 @@ import { existsSync } from "node:fs";
 import { basename, dirname, join, relative, resolve } from "node:path";
 import { runKill } from "./kill";
 import { CliError, EXIT_NOT_FOUND } from "../errors";
-import { getCwdForPid, getProcessAncestry, isShell } from "../process/tree";
+import {
+  getCwdForPid,
+  getProcessAncestry,
+  isDesktopApp,
+  isShell,
+} from "../process/tree";
 import { defaultCommandRunner, type CommandRunner } from "../platform/command";
 import type { PlatformProvider, ProcessInfo } from "../types";
 import type { Printer } from "../output";
@@ -40,7 +45,19 @@ export const DEV_PROCESS_NAMES = new Set([
   "uvicorn",
   "gunicorn",
   "fastapi",
+  "hypercorn",
+  "granian",
+  "daphne",
+  "uv",
+  "tsx",
+  "ts-node",
+  "ts-node-dev",
+  "wrangler",
+  "dotnet",
 ]);
+
+const EDITOR_PROCESS =
+  /language[_-]?server|extension[_-]?host|[\\/]\.[\w-]+[\\/]extensions[\\/]/i;
 
 export interface DevCommandOptions {
   cwd?: string | undefined;
@@ -100,6 +117,7 @@ function isDevName(value: string): boolean {
 }
 
 export function isDevProcess(name: string, command = ""): boolean {
+  if (isDesktopApp(command) || EDITOR_PROCESS.test(command)) return false;
   if (isDevName(name)) return true;
   const [executable = "", ...args] = command.trim().split(/\s+/);
   if (isDevName(executable)) return true;

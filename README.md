@@ -38,6 +38,8 @@ killx 3000 --tree
 
 You see the processes and confirm first. killx stops at your terminal, your editor, and anything it is running inside. To look without stopping anything, run `killx trace 3000`.
 
+Not sure you need it? If the port is taken again after a normal `killx 3000`, killx tells you and suggests what to run.
+
 ## Start on a free port every time
 
 `run` frees the port, waits until it is really free, then starts your command. It works well in `package.json`:
@@ -58,14 +60,14 @@ Ctrl+C reaches your command, and its exit code is passed on.
 
 ## And the rest
 
-| Feature                  | Details                                                                |
-| ------------------------ | ---------------------------------------------------------------------- |
-| **Docker**               | Stops the container that publishes the port, not Docker itself         |
-| **Several at once**      | Takes lists and ranges, such as `killx 3000 5173` or `killx 3000-3010` |
-| **Asks when it matters** | Confirms before stopping several processes, or one that is not yours   |
-| **Free ports**           | `killx free 3000` prints the next port nothing is using                |
-| **Waiting**              | `killx wait 5432 --occupied` returns once your database is listening   |
-| **Scripts**              | JSON output and [exit codes](#exit-codes) you can rely on              |
+| Feature                  | Details                                                                                                     |
+| ------------------------ | ----------------------------------------------------------------------------------------------------------- |
+| **Docker**               | Stops the container that publishes the port, not Docker itself. Works with OrbStack and Rancher Desktop too |
+| **Several at once**      | Takes lists and ranges, such as `killx 3000 5173` or `killx 3000-3010`                                      |
+| **Asks when it matters** | Confirms before stopping several processes, or one that is not yours                                        |
+| **Free ports**           | `killx free 3000` prints the next port nothing is using                                                     |
+| **Waiting**              | `killx wait 5432 --occupied` returns once your database is listening                                        |
+| **Scripts**              | JSON output and [exit codes](#exit-codes) you can rely on                                                   |
 
 ## Commands
 
@@ -117,7 +119,8 @@ Run `killx --help` for the full list.
 ## Good to know
 
 - killx asks a process to stop first. If it does not, you get an error, and you choose between `--timeout` and `--force`.
-- If Docker holds a port but killx cannot find the container, it stops there. `--force` overrides that and can stop Docker itself.
+- If a container tool holds a port but killx cannot find the container, it stops there. `--force` overrides that and can stop the tool itself.
+- On a Mac, ports 5000 and 7000 often belong to AirPlay Receiver. killx leaves macOS services alone unless you add `--force`, and tells you where to turn AirPlay off.
 - `killx run` frees its ports without asking.
 - Processes of other users need `sudo`.
 - On Windows, killx cannot read a process's folder, so `killx dev .` relies on the command and may miss servers.
