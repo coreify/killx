@@ -2,7 +2,7 @@ import { existsSync } from "node:fs";
 import { basename, dirname, join, relative, resolve } from "node:path";
 import { runKill } from "./kill";
 import { CliError, EXIT_NOT_FOUND } from "../errors";
-import { getCwdForPid, getProcessAncestry } from "../process/tree";
+import { getCwdForPid, getProcessAncestry, isShell } from "../process/tree";
 import { defaultCommandRunner, type CommandRunner } from "../platform/command";
 import type { PlatformProvider, ProcessInfo } from "../types";
 import type { Printer } from "../output";
@@ -46,6 +46,7 @@ export interface DevCommandOptions {
   cwd?: string | undefined;
   force?: boolean | undefined;
   yes?: boolean | undefined;
+  timeoutMs?: number | undefined;
   provider: PlatformProvider;
   printer: Printer;
   runner?: CommandRunner | undefined;
@@ -87,18 +88,48 @@ export function findProjectRoot(startDir: string): string {
   return resolve(startDir);
 }
 
+function isDevName(value: string): boolean {
+  const name = value
+    .toLowerCase()
+    .replace(/^.*[\\/]/, "")
+    .replace(/\.(exe|cmd|m?js|cjs)$/, "");
+  return (
+    DEV_PROCESS_NAMES.has(name) ||
+    DEV_PROCESS_NAMES.has(name.replace(/[\d.]+$/, ""))
+  );
+}
+
 export function isDevProcess(name: string, command = ""): boolean {
-  const lowerName = name.toLowerCase().replace(/\.exe$/, "");
-  if (DEV_PROCESS_NAMES.has(lowerName)) return true;
-  const lowerCmd = command.toLowerCase();
-  for (const devName of DEV_PROCESS_NAMES) {
-    if (lowerCmd.includes(devName)) return true;
-  }
-  return false;
+  if (isDevName(name)) return true;
+  const [executable = "", ...args] = command.trim().split(/\s+/);
+  if (isDevName(executable)) return true;
+  if (/[\\/](node_modules|go-build\d*)[\\/]/.test(executable)) return true;
+  if (!isShell(name) && !isShell(executable)) return false;
+  const script = args.find((arg) => !/^[-/][a-z]+$/i.test(arg));
+  return script !== undefined && isDevName(script);
 }
 
 function normalizePath(p: string): string {
   return p.replace(/\\/g, "/").toLowerCase();
+}
+
+function isInsideProject(path: string, projectRoot: string): boolean {
+  const target = normalizePath(path);
+  const root = normalizePath(projectRoot);
+  return target === root || target.startsWith(`${root}/`);
+}
+
+function mentionsProject(command: string, projectRoot: string): boolean {
+  const text = normalizePath(command);
+  const root = normalizePath(projectRoot);
+  let index = text.indexOf(root);
+  while (index !== -1) {
+    const before = text[index - 1] ?? " ";
+    const after = text[index + root.length] ?? " ";
+    if (/[\s"'=:]/.test(before) && /[\s"'/:]/.test(after)) return true;
+    index = text.indexOf(root, index + 1);
+  }
+  return false;
 }
 
 export async function processBelongsToProject(
@@ -107,48 +138,17 @@ export async function processBelongsToProject(
   projectRoot: string,
   runner: CommandRunner,
 ): Promise<boolean> {
-  const normRoot = normalizePath(projectRoot);
-  const projectName = basename(projectRoot).toLowerCase();
-
-  if (procCwd) {
-    const normCwd = normalizePath(procCwd);
-    if (normCwd === normRoot || normCwd.startsWith(`${normRoot}/`)) {
-      return true;
-    }
-  }
-
-  if (proc.command) {
-    const normCmd = normalizePath(proc.command);
-    if (
-      normCmd.includes(normRoot) ||
-      normCmd.includes(`/${projectName}/`) ||
-      normCmd.includes(`./${projectName}`)
-    ) {
-      return true;
-    }
-  }
+  if (procCwd && isInsideProject(procCwd, projectRoot)) return true;
+  if (mentionsProject(proc.command, projectRoot)) return true;
+  if (procCwd) return false;
 
   try {
     const ancestry = await getProcessAncestry(proc.pid, runner);
     for (const ancestor of ancestry) {
       if (ancestor.pid === proc.pid) continue;
-      const ancCwd = ancestor.cwd || (await getCwdForPid(ancestor.pid, runner));
-      if (ancCwd) {
-        const normAncCwd = normalizePath(ancCwd);
-        if (normAncCwd === normRoot || normAncCwd.startsWith(`${normRoot}/`)) {
-          return true;
-        }
-      }
-      if (ancestor.command) {
-        const normAncCmd = normalizePath(ancestor.command);
-        if (
-          normAncCmd.includes(normRoot) ||
-          normAncCmd.includes(`/${projectName}/`) ||
-          normAncCmd.includes(`./${projectName}`)
-        ) {
-          return true;
-        }
-      }
+      const cwd = ancestor.cwd || (await getCwdForPid(ancestor.pid, runner));
+      if (cwd && isInsideProject(cwd, projectRoot)) return true;
+      if (mentionsProject(ancestor.command, projectRoot)) return true;
     }
   } catch {}
 
@@ -160,6 +160,7 @@ export async function runDevCommand(options: DevCommandOptions): Promise<void> {
     cwd,
     force = false,
     yes = false,
+    timeoutMs = 0,
     provider,
     printer,
     runner = defaultCommandRunner,
@@ -186,7 +187,7 @@ export async function runDevCommand(options: DevCommandOptions): Promise<void> {
       hasRange: true,
       force,
       yes,
-      timeoutMs: 0,
+      timeoutMs,
       provider,
       printer,
     });
@@ -276,7 +277,7 @@ export async function runDevCommand(options: DevCommandOptions): Promise<void> {
     hasRange: portsToKill.length > 1,
     force,
     yes,
-    timeoutMs: 0,
+    timeoutMs,
     provider,
     printer,
   });

@@ -9,7 +9,10 @@ import {
 } from "../errors";
 import { terminateProcess } from "../process/kill";
 import {
+  excludeSharedAncestors,
   formatTreePreview,
+  getAllProcesses,
+  getOwnAncestorPids,
   getProcessAncestry,
   getSupervisorRoot,
   terminateProcessTree,
@@ -73,10 +76,12 @@ export async function runKill(options: RunKillOptions): Promise<void> {
 
   const targets: ProcessInfo[] = [];
   const seenPid = new Set<number>();
+  const listenersByPort = new Map<number, ProcessInfo[]>();
   const portsWithListeners = new Set<number>();
 
   for (const port of ports) {
     const matches = await provider.find(port);
+    listenersByPort.set(port, matches);
     for (const match of matches) {
       portsWithListeners.add(port);
       if (!seenPid.has(match.pid)) {
@@ -101,7 +106,7 @@ export async function runKill(options: RunKillOptions): Promise<void> {
   const handledDockerPorts = new Set<number>();
 
   for (const port of portsWithListeners) {
-    const portTargets = targets.filter((t) => t.port === port);
+    const portTargets = listenersByPort.get(port) ?? [];
     const hasDockerHint = portTargets.some((t) =>
       isDockerProcess(t.process, t.command),
     );
@@ -109,6 +114,13 @@ export async function runKill(options: RunKillOptions): Promise<void> {
     const dockerInfo = hasDockerHint
       ? await findDockerContainerForPort(port, runner)
       : null;
+
+    if (hasDockerHint && !dockerInfo && !force) {
+      throw new CliError(
+        EXIT_GENERIC,
+        `✗ Port ${port} is held by Docker, but its container could not be found\n\nTry:\n  docker ps`,
+      );
+    }
 
     if (dockerInfo) {
       handledDockerPorts.add(port);
@@ -171,9 +183,16 @@ export async function runKill(options: RunKillOptions): Promise<void> {
 
   if (tree && remainingTargets.length > 0) {
     const killedSupervisors = new Map<number, SignalName>();
+    const processMap = await getAllProcesses(runner);
+    const ownAncestors = getOwnAncestorPids(processMap);
 
     for (const target of remainingTargets) {
-      const ancestry = await getProcessAncestry(target.pid, runner);
+      const fullAncestry = await getProcessAncestry(
+        target.pid,
+        runner,
+        processMap,
+      );
+      const ancestry = excludeSharedAncestors(fullAncestry, ownAncestors);
       const supervisor = getSupervisorRoot(ancestry) ?? {
         pid: target.pid,
         name: target.process,

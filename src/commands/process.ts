@@ -7,6 +7,7 @@ import {
 } from "../errors";
 import { searchProcesses } from "../process/search";
 import { terminateProcess } from "../process/kill";
+import { getAllProcesses, getOwnAncestorPids } from "../process/tree";
 import type { ProcessUsage } from "../types";
 import type { Printer } from "../output";
 
@@ -85,9 +86,10 @@ async function killProcessMatches(
   let failed = false;
   let killed = 0;
   const currentPid = process.pid;
+  const ownAncestors = getOwnAncestorPids(await getAllProcesses());
 
   for (const item of matches) {
-    if (item.pid === currentPid) continue;
+    if (item.pid === currentPid || ownAncestors.has(item.pid)) continue;
     try {
       await terminateProcess(item.pid, { force });
       killed++;

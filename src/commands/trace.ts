@@ -1,7 +1,10 @@
 import { CliError, EXIT_NOT_FOUND } from "../errors";
 import { parsePort } from "../port/parser";
 import {
+  excludeSharedAncestors,
   formatTraceTree,
+  getAllProcesses,
+  getOwnAncestorPids,
   getProcessAncestry,
   getSupervisorRoot,
 } from "../process/tree";
@@ -32,10 +35,13 @@ export async function runTraceCommand(
   }
 
   const listener = matches[0]!;
-  const ancestry = await getProcessAncestry(listener.pid, runner, undefined, {
+  const processMap = await getAllProcesses(runner);
+  const ancestry = await getProcessAncestry(listener.pid, runner, processMap, {
     fullInfo: true,
   });
-  const supervisor = getSupervisorRoot(ancestry);
+  const supervisor = getSupervisorRoot(
+    excludeSharedAncestors(ancestry, getOwnAncestorPids(processMap)),
+  );
 
   const hasDockerHint = matches.some((m) =>
     isDockerProcess(m.process, m.command),

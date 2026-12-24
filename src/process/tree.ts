@@ -26,6 +26,20 @@ export const TERMINAL_OR_INIT_NAMES = new Set([
   "screen",
   "iterm2",
   "alacritty",
+  "ghostty",
+  "wezterm",
+  "wezterm-gui",
+  "warp",
+  "hyper",
+  "konsole",
+  "xterm",
+  "tilix",
+  "foot",
+  "windowsterminal",
+  "cursor",
+  "zed",
+  "claude",
+  "codex",
   "kitty",
   "terminal",
   "gnome-terminal",
@@ -62,28 +76,78 @@ const SHELL_OR_ROOT_NAMES = new Set([
   ...SHELL_NAMES,
 ]);
 
-export function isTerminalOrInit(name: string): boolean {
-  const base = name
+function baseName(name: string): string {
+  return name
     .toLowerCase()
     .replace(/^.*\//, "")
+    .replace(/^-/, "")
     .replace(/\.exe$/, "");
+}
+
+export function isTerminalOrInit(name: string): boolean {
+  const base = baseName(name);
   return TERMINAL_OR_INIT_NAMES.has(base);
 }
 
 export function isShell(name: string): boolean {
-  const base = name
-    .toLowerCase()
-    .replace(/^.*\//, "")
-    .replace(/\.exe$/, "");
+  const base = baseName(name);
   return SHELL_NAMES.has(base);
 }
 
 export function isShellOrRoot(name: string): boolean {
-  const base = name
-    .toLowerCase()
-    .replace(/^.*\//, "")
-    .replace(/\.exe$/, "");
+  const base = baseName(name);
   return SHELL_OR_ROOT_NAMES.has(base);
+}
+
+export function isInteractiveShell(name: string, command: string): boolean {
+  if (!isShell(name)) return false;
+  const shell = baseName(name);
+  const lower = command.toLowerCase();
+  const start = lower.indexOf(shell);
+  const rest = start === -1 ? "" : lower.slice(start + shell.length);
+  const args = rest
+    .replace(/^\.exe/, "")
+    .replace(/^"/, "")
+    .split(/\s+/)
+    .filter(Boolean);
+  const opensPrompt = [
+    "-noexit",
+    "/k",
+    "--init-file",
+    "--rcfile",
+    "--init-command",
+  ];
+  if (args.some((arg) => opensPrompt.includes(arg))) return true;
+  return args.every((arg) => arg.startsWith("--") || /^-[^c]*$/.test(arg));
+}
+
+function isDesktopApp(command: string): boolean {
+  return (
+    /^\/(?:(?! [-/]).)*\.app\/Contents\//.test(command) &&
+    !/\/Python\.app\//i.test(command)
+  );
+}
+
+export function excludeSharedAncestors(
+  ancestry: readonly ProcessTreeNode[],
+  ownAncestors: ReadonlySet<number>,
+): ProcessTreeNode[] {
+  const shared = ancestry.findIndex(
+    (node, index) => index > 0 && ownAncestors.has(node.pid),
+  );
+  return shared === -1 ? [...ancestry] : ancestry.slice(0, shared);
+}
+
+export function getOwnAncestorPids(
+  processMap: Map<number, ProcessRawInfo>,
+): Set<number> {
+  const pids = new Set<number>();
+  let current = processMap.get(process.pid)?.ppid ?? process.ppid;
+  while (current > 1 && !pids.has(current)) {
+    pids.add(current);
+    current = processMap.get(current)?.ppid ?? 0;
+  }
+  return pids;
 }
 
 export async function getCwdForPid(
@@ -188,7 +252,9 @@ export async function getAllProcesses(
       const comm = fields[3] ?? "";
       const command = fields.slice(4).join(" ");
       if (pid) {
-        const name = comm.replace(/^.*\//, "");
+        const isCutShort = comm.startsWith("/") && command.startsWith(comm);
+        const executable = isCutShort ? fields[4]! : comm;
+        const name = executable.replace(/^.*\//, "");
         map.set(pid, {
           pid,
           ppid,
@@ -224,6 +290,8 @@ export async function getProcessAncestry(
     if (!raw) break;
 
     const isListener = curr === listenerPid;
+    if (!isListener && isDesktopApp(raw.command)) break;
+
     const node: ProcessTreeNode = {
       pid: raw.pid,
       ppid: raw.ppid,
@@ -235,7 +303,11 @@ export async function getProcessAncestry(
 
     ancestry.push(node);
 
-    if (isTerminalOrInit(raw.name) || raw.ppid <= 1) {
+    if (
+      isTerminalOrInit(raw.name) ||
+      raw.ppid <= 1 ||
+      isInteractiveShell(raw.name, raw.command)
+    ) {
       break;
     }
 

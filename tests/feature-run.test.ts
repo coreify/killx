@@ -88,7 +88,7 @@ describe("killx run workflow", () => {
       });
 
       expect(code).toBe(0);
-      expect(mockSpawn).toHaveBeenCalledWith("npm", ["run", "dev"], {
+      expect(mockSpawn).toHaveBeenCalledWith("npm run dev", [], {
         stdio: "inherit",
         shell: true,
       });
