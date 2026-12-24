@@ -1,6 +1,6 @@
 {
   "name": "killx",
-  "version": "1.0.1",
+  "version": "1.0.0",
   "description": "Find and kill the process using a port.",
   "type": "module",
   "bin": {
@@ -17,10 +17,10 @@
   "author": "Toufiq Hasan Kiron",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/coreify/killx.git"
+    "url": "https://github.com/kiron0/killx"
   },
   "bugs": {
-    "url": "https://github.com/coreify/killx/issues"
+    "url": "https://github.com/kiron0/killx/issues"
   },
   "homepage": "https://killx.js.org",
   "engines": {
