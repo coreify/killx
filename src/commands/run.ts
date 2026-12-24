@@ -4,6 +4,23 @@ import { runKill } from "./kill";
 import type { PlatformProvider } from "../types";
 import type { Printer } from "../output";
 
+let childRunning = false;
+
+export function isChildRunning(): boolean {
+  return childRunning;
+}
+
+function quoteArgument(arg: string): string {
+  if (/^[\w@%+=:,./\\-]+$/.test(arg)) return arg;
+  if (process.platform === "win32") return `"${arg.replace(/"/g, '\\"')}"`;
+  return `'${arg.replace(/'/g, "'\\''")}'`;
+}
+
+export function toShellCommand(command: readonly string[]): string {
+  if (command.length === 1) return command[0]!;
+  return command.map(quoteArgument).join(" ");
+}
+
 export type SpawnRunner = (
   file: string,
   args: string[],
@@ -112,13 +129,13 @@ export async function runRunCommand(
     );
   }
 
-  const [cmd, ...args] = command;
   return await new Promise<number>((resolve, reject) => {
     const spawnFn = spawnRunner ?? spawn;
-    const child = spawnFn(cmd!, args, {
+    const child = spawnFn(toShellCommand(command), [], {
       stdio: "inherit",
       shell: true,
     });
+    childRunning = true;
 
     const forwardSignal = (sig: NodeJS.Signals) => {
       try {
@@ -126,7 +143,9 @@ export async function runRunCommand(
       } catch {}
     };
 
-    const sigintHandler = () => forwardSignal("SIGINT");
+    const sigintHandler = () => {
+      if (!process.stdin.isTTY) forwardSignal("SIGINT");
+    };
     const sigtermHandler = () => forwardSignal("SIGTERM");
     const sighupHandler = () => forwardSignal("SIGHUP");
     const sigquitHandler = () => forwardSignal("SIGQUIT");
@@ -137,6 +156,7 @@ export async function runRunCommand(
     process.on("SIGQUIT", sigquitHandler);
 
     const cleanup = () => {
+      childRunning = false;
       process.removeListener("SIGINT", sigintHandler);
       process.removeListener("SIGTERM", sigtermHandler);
       process.removeListener("SIGHUP", sighupHandler);

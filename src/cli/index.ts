@@ -24,6 +24,7 @@ import { expandPorts } from "../port/parser";
 import { searchProcesses } from "../process/search";
 import { parseCliArgs, type ParsedArgs } from "./args";
 import {
+  isChildRunning,
   runCheckCommand,
   runDevCommand,
   runFreeCommand,
@@ -57,7 +58,11 @@ export async function getPackageVersion(): Promise<string> {
       if (parsed.version) return parsed.version;
     } catch {}
   }
-  return "1.0.0";
+  return "1.0.1";
+}
+
+function splitPorts(values: readonly string[]): string[] {
+  return values.flatMap((value) => value.split(",")).filter(Boolean);
 }
 
 export function printHelp(printer: Printer): void {
@@ -348,7 +353,9 @@ async function runInteractiveCommandMenu(
         printThanks();
         return EXIT_SUCCESS;
       }
-      const rawPorts = String(portInput).trim().split(/\s+/);
+      const rawPorts = String(portInput)
+        .split(/[\s,]+/)
+        .filter(Boolean);
       const { ports, hasRange } = expandPorts(rawPorts);
       await runKill({
         ports,
@@ -390,6 +397,7 @@ async function runInteractiveCommandMenu(
           cwd: scope === "project" ? (flags.cwd ?? ".") : undefined,
           force: flags.force,
           yes: flags.yes,
+          timeoutMs: (flags.timeout ?? 0) * 1000,
           provider,
           printer,
         });
@@ -806,7 +814,7 @@ export async function runCli(argv: readonly string[]): Promise<number> {
           }
           throw invalid("provide at least one port");
         }
-        const { ports, hasRange } = expandPorts(parsed.positionals);
+        const { ports, hasRange } = expandPorts(splitPorts(parsed.positionals));
         const timeoutSeconds = parsed.flags.timeout ?? 0;
         if (timeoutSeconds < 0) {
           throw invalid("timeout cannot be negative");
@@ -833,7 +841,7 @@ export async function runCli(argv: readonly string[]): Promise<number> {
             "run requires a command to execute (e.g. killx run 3000 -- npm run dev)",
           );
         }
-        const { ports } = expandPorts(parsed.positionals);
+        const { ports } = expandPorts(splitPorts(parsed.positionals));
         const timeoutSeconds = parsed.flags.timeout ?? 0;
         if (timeoutSeconds < 0) {
           throw invalid("timeout cannot be negative");
@@ -918,6 +926,7 @@ export async function runCli(argv: readonly string[]): Promise<number> {
           cwd: targetDir,
           force: parsed.flags.force,
           yes: parsed.flags.yes,
+          timeoutMs: (parsed.flags.timeout ?? 0) * 1000,
           provider,
           printer,
         });
@@ -991,7 +1000,8 @@ export async function runCli(argv: readonly string[]): Promise<number> {
 }
 
 async function main(): Promise<void> {
-  process.once("SIGINT", () => {
+  process.on("SIGINT", () => {
+    if (isChildRunning()) return;
     printThanks();
     process.exit(130);
   });

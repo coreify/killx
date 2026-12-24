@@ -1,137 +1,131 @@
+<div align="center">
+
+<img src="https://raw.githubusercontent.com/kiron0/killx/main/images/icon.png" alt="" width="96" height="96">
+
 # killx
 
-> Find and kill the process using a port.
+Free a busy port with one command.<br>
+See what is using it, stop it properly, and keep it from coming back. For macOS, Linux and Windows.
+
+[Website](https://killx.js.org) · [npm](https://www.npmjs.com/package/killx) · [Changelog](https://github.com/kiron0/killx/blob/main/CHANGELOG.md) · [Report a bug](https://github.com/kiron0/killx/issues)
 
 [![npm version](https://img.shields.io/npm/v/killx.svg)](https://www.npmjs.com/package/killx)
-[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
-[![Docs](https://img.shields.io/badge/docs-killx.js.org-blue)](https://killx.js.org)
+[![MIT license](https://img.shields.io/npm/l/killx.svg)](https://github.com/kiron0/killx/blob/main/LICENSE)
 
-## Install
+</div>
+
+## Quick start
+
+You need Node.js 20 or newer. There is nothing to install:
 
 ```bash
-npm install -g killx
-# or run directly without install
 npx killx 3000
 ```
 
-## Quick Start
+To keep the command around, run `npm install -g killx`. Then use `killx` alone to pick from a list of every port in use.
 
-```bash
-# Interactive port selector (Clack TUI)
-killx
+## Stop the server that keeps coming back
 
-# Kill port gracefully (SIGTERM) or force (SIGKILL)
-killx 3000
-killx 3000 --force
-killx 3000 --timeout 3
-
-# Kill supervisor and entire process tree (e.g. npm -> vite)
-killx 3000 --tree
-
-# Free port(s) and execute dev command cleanly
-killx run 3000 -- npm run dev
-killx run 3000 5173 -- pnpm dev
-
-# Explain process ancestry tree and supervisor loop
-killx trace 3000
-
-# Multiple ports and ranges
-killx 3000 5173 8080
-killx kill 3000-3010 --yes
-
-# Sweep hung dev servers (project-scoped or global)
-killx dev .
-killx dev --cwd .
-
-# Check status and find free port (Docker-aware)
-killx check 3000
-killx info 3000
-PORT=$(killx free 3000)
-```
-
-## Core Features
-
-### 1. Process Tree & Supervisor Killing (`--tree`)
-
-Dev servers are typically run under package managers or supervisors (`npm -> sh -> next -> node`). Terminating only the listener leaves the supervisor alive, which often immediately restarts the server.
+Tools such as `npm run dev` start your server from another process, which may start it again. Add `--tree` to stop them together.
 
 ```bash
 killx 3000 --tree
 ```
 
-Traverses process ancestry to find the root supervisor, renders an aligned tree preview, and terminates the entire tree. On Windows, uses native `taskkill /T`.
-
-### 2. Project-Scoped Dev Server Sweeper (`killx dev .`)
-
-Standard `killx dev` sweeps hung servers globally. To protect other projects running on your machine, scope cleanup directly to the current repository:
-
-```bash
-killx dev .
-# or
-killx dev --cwd /path/to/project
+```text
+✓ Killed process tree for :3000 (root npm PID 16807)
 ```
 
-Inspects process working directories, command paths, and ancestry trees, terminating only processes belonging to the targeted project root.
+You see the processes and confirm first. killx stops at your terminal, your editor, and anything it is running inside. To look without stopping anything, run `killx trace 3000`.
 
-### 3. Atomic Run Command (`killx run`)
+Not sure you need it? If the port is taken again after a normal `killx 3000`, killx tells you and suggests what to run.
 
-Avoid manually checking and killing ports before starting local development. Perfect for `package.json` scripts:
+## Start on a free port every time
 
-```bash
-killx run 3000 -- npm run dev
-killx run 3000 5173 -- pnpm dev
+`run` frees the port, waits until it is really free, then starts your command. It works well in `package.json`:
+
+```json
+{
+  "scripts": {
+    "dev": "killx run 3000 -- vite"
+  }
+}
 ```
 
-Verifies port availability, terminates existing listeners, waits until ports are genuinely free, and spawns the target command forwarding all signals (`SIGINT`, `SIGTERM`, `SIGHUP`, `SIGQUIT`) and exit codes.
+Ctrl+C reaches your command, and its exit code is passed on.
 
-### 4. Docker-Aware Port Handling
+## Clean up one project
 
-Published container ports are recognized automatically:
+`killx dev .` stops the dev servers of the project you are in and leaves your other projects running. Without the dot, it covers every dev server on your machine.
 
-- `killx check 5432` / `killx info 5432`: reports the container name, image, and published ports.
-- `killx 5432`: prompts to stop the container using `docker stop` rather than killing Docker Desktop or host proxy processes. Supports `--timeout` to pass custom stop timeouts.
+## And the rest
 
-### 5. Deep Process Tracing (`killx trace`)
+| Feature                  | Details                                                                                                     |
+| ------------------------ | ----------------------------------------------------------------------------------------------------------- |
+| **Docker**               | Stops the container that publishes the port, not Docker itself. Works with OrbStack and Rancher Desktop too |
+| **Several at once**      | Takes lists and ranges, such as `killx 3000 5173` or `killx 3000-3010`                                      |
+| **Asks when it matters** | Confirms before stopping several processes, or one that is not yours                                        |
+| **Free ports**           | `killx free 3000` prints the next port nothing is using                                                     |
+| **Waiting**              | `killx wait 5432 --occupied` returns once your database is listening                                        |
+| **Scripts**              | JSON output and [exit codes](#exit-codes) you can rely on                                                   |
 
-Answers _"Why does this port keep coming back after I kill it?"_
+## Commands
 
-```bash
-killx trace 3000
-```
-
-Renders the complete process ancestry tree with PIDs, PPIDs, working directories, start times, commands, and highlights detected supervisors. Also outputs full JSON with `--json`.
-
-## Command Reference
-
-| Command                         | Description                                                              |
-| ------------------------------- | ------------------------------------------------------------------------ |
-| `killx [ports...]`              | Interactive port picker (no args) or kill specified ports                |
-| `killx 3000 --tree`             | Terminate listener and root supervisor process tree                      |
-| `killx run <ports...> -- <cmd>` | Free ports and spawn command with signal forwarding                      |
-| `killx trace <port>`            | Map process ancestry tree, PIDs, PPIDs, and supervisors                  |
-| `killx dev [dir]`               | Stop hung dev servers (global or project-scoped with `[dir]` or `--cwd`) |
-| `killx check <port>`            | Check port availability (exit 0 if free, 1 if occupied)                  |
-| `killx info <port>`             | Inspect process, PID, user, command, and Docker metadata                 |
-| `killx list [range]`            | List all active listening ports                                          |
-| `killx free [port]`             | Find the next available TCP port                                         |
-| `killx ps [query]`              | Search running processes and terminate with `--kill`                     |
-| `killx wait <port>`             | Wait until port becomes available or occupied (`--occupied`)             |
-| `killx watch <port>`            | Live monitor port state changes                                          |
+| Command                         | What it does                                             |
+| ------------------------------- | -------------------------------------------------------- |
+| `killx`                         | Pick from the ports in use                               |
+| `killx <ports...>`              | Stop what is listening on those ports                    |
+| `killx run <ports...> -- <cmd>` | Free the ports, then run a command                       |
+| `killx trace <port>`            | Show which process started which                         |
+| `killx dev [dir]`               | Stop dev servers, in one project if you name a folder    |
+| `killx check <port>`            | Say if a port is free. Exits with `1` if not             |
+| `killx info <port>`             | Show the process, user and command                       |
+| `killx list [range]`            | List the ports in use                                    |
+| `killx free [port]`             | Find a free port, starting at `3000` or the one you give |
+| `killx ps [query]`              | Search processes. Add `--kill` to stop the matches       |
+| `killx wait <port>`             | Wait until a port is free, or in use with `--occupied`   |
+| `killx watch <port>`            | Print each change until you press Ctrl+C                 |
+| `killx update`                  | Check for a new version, and offer to install it         |
 
 ## Options
 
-| Flag                | Description                                      |
-| ------------------- | ------------------------------------------------ |
-| `-f, --force`       | Send `SIGKILL` immediately                       |
-| `-t, --tree`        | Terminate entire process tree and supervisor     |
-| `-y, --yes`         | Skip safety confirmation prompts                 |
-| `-q, --quiet`       | Suppress successful console output               |
-| `-j, --json`        | Output structured JSON                           |
-| `-v, --verbose`     | Show extra error details                         |
-| `--timeout <sec>`   | Seconds before escalating `SIGTERM` to `SIGKILL` |
-| `--cwd <path>`      | Project root for `killx dev` scoping             |
-| `-i, --interactive` | Launch interactive command menu                  |
+| Option                | Default | Purpose                                                       |
+| --------------------- | ------- | ------------------------------------------------------------- |
+| `-t`, `--tree`        | Off     | Stop the whole process tree                                   |
+| `-f`, `--force`       | Off     | Stop at once, with no time to clean up                        |
+| `--timeout <seconds>` | None    | Force it if it has not stopped by then. For `wait`, give up   |
+| `-y`, `--yes`         | Off     | Skip the confirmation. Needed in scripts when killx would ask |
+| `--cwd <path>`        | None    | The project folder for `dev`                                  |
+| `--interval <ms>`     | `1000`  | How often `watch` looks                                       |
+| `-j`, `--json`        | Off     | Print JSON                                                    |
+| `-q`, `--quiet`       | Off     | Print only errors                                             |
+| `--no-update-check`   | Off     | Do not look for a new version                                 |
 
-## License
+Run `killx --help` for the full list.
 
-[MIT](LICENSE)
+## Exit codes
+
+| Code | Meaning                                                |
+| ---- | ------------------------------------------------------ |
+| `0`  | It worked                                              |
+| `1`  | Something went wrong, or `check` found the port in use |
+| `2`  | The command or port is not valid                       |
+| `3`  | Nothing was found                                      |
+| `4`  | You do not have permission                             |
+| `5`  | The process did not stop                               |
+
+`killx run` exits with the code of your command.
+
+## Good to know
+
+- killx asks a process to stop first. If it does not, you get an error, and you choose between `--timeout` and `--force`.
+- If a container tool holds a port but killx cannot find the container, it stops there. `--force` overrides that and can stop the tool itself.
+- On a Mac, ports 5000 and 7000 often belong to AirPlay Receiver. killx leaves macOS services alone unless you add `--force`, and tells you where to turn AirPlay off.
+- `killx run` frees its ports without asking.
+- Processes of other users need `sudo`.
+- On Windows, killx cannot read a process's folder, so `killx dev .` relies on the command and may miss servers.
+- killx contacts the npm registry to look for updates. Set `KILLX_NO_UPDATE_CHECK=1` to turn that off.
+
+## Links
+
+[Website](https://killx.js.org) · [Changelog](https://github.com/kiron0/killx/blob/main/CHANGELOG.md) · [Report a bug](https://github.com/kiron0/killx/issues) · [MIT license](https://github.com/kiron0/killx/blob/main/LICENSE)

@@ -33,7 +33,7 @@ export function detectSpecialSource(
     return { source: "kubectl port-forward" };
   }
 
-  if (procLower.includes("ssh") || cmdLower.includes("-l")) {
+  if (procLower === "ssh" || /^(\S*\/)?ssh\s(.*\s)?-\w*l/.test(cmdLower)) {
     return { source: "ssh -L" };
   }
 

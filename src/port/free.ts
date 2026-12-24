@@ -1,13 +1,15 @@
 import { createServer } from "node:net";
 import { MAX_PORT, MIN_PORT } from "./parser";
 
-export async function isPortAvailable(port: number): Promise<boolean> {
+const LOCAL_HOSTS = ["127.0.0.1", "0.0.0.0", "::1", "::"];
+
+async function canListen(port: number, host: string): Promise<boolean> {
   return new Promise((resolve) => {
     const server = createServer();
     server.unref();
 
-    server.once("error", () => {
-      resolve(false);
+    server.once("error", (error: NodeJS.ErrnoException) => {
+      resolve(error.code === "EADDRNOTAVAIL" || error.code === "EAFNOSUPPORT");
     });
 
     server.once("listening", () => {
@@ -16,8 +18,15 @@ export async function isPortAvailable(port: number): Promise<boolean> {
       });
     });
 
-    server.listen(port, "127.0.0.1");
+    server.listen({ port, host, ipv6Only: host.includes(":") });
   });
+}
+
+export async function isPortAvailable(port: number): Promise<boolean> {
+  for (const host of LOCAL_HOSTS) {
+    if (!(await canListen(port, host))) return false;
+  }
+  return true;
 }
 
 export async function findFreePort(startPort = 3000): Promise<number> {

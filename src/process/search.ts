@@ -1,6 +1,10 @@
 import { defaultCommandRunner, type CommandRunner } from "../platform/command";
 import type { ProcessUsage } from "../types";
 
+function parseUsage(value = ""): number {
+  return Number(value.replace(",", ".")) || 0;
+}
+
 export async function searchProcesses(
   query = "",
   runner: CommandRunner = defaultCommandRunner,
@@ -59,8 +63,8 @@ export async function searchProcesses(
 
     const pid = Number(fields[0]);
     const user = fields[1] ?? "";
-    const cpu = Number(fields[2]) || 0;
-    const memory = Number(fields[3]) || 0;
+    const cpu = parseUsage(fields[2]);
+    const memory = parseUsage(fields[3]);
 
     result.push({
       pid,

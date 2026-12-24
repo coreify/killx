@@ -1,5 +1,24 @@
 # Changelog
 
+## 1.0.1
+
+- `--tree` no longer picks your terminal, shell, editor or a process killx is running inside as the one to stop.
+- `killx dev` no longer matches unrelated programs such as `mongod` or Google Chrome.
+- `killx dev .` no longer stops servers of other projects with a similar name or path, and it now respects `--timeout`.
+- `killx free` no longer returns a port that is in use on `0.0.0.0` or IPv6.
+- Docker: stop every container when several ports are given, and refuse to stop Docker itself when the container cannot be found, unless you add `--force`.
+- `killx run` keeps spaces and symbols in arguments, and waits for your command to finish after Ctrl+C.
+- `killx ps --kill` skips the processes killx is running inside.
+- `killx info` no longer labels ordinary commands as SSH tunnels.
+- Accept ports separated by commas, such as `killx 3000,8080`.
+- Say so when something starts on the port again, and suggest what to run next, including `brew services stop` for Homebrew services.
+- Before a forced stop, check that the process ID was not taken over by another program.
+- Refuse to stop macOS services such as AirPlay Receiver on ports 5000 and 7000, unless you add `--force`.
+- Recognize OrbStack, Colima, Podman and Rancher Desktop, and stop a container once when it uses several of the ports.
+- `killx dev` skips editor extensions and language servers, and finds servers run with `tsx`, `uv`, `wrangler` and `dotnet`.
+- Show CPU and memory in `killx ps` on systems that use a decimal comma.
+- Rewrite the README.
+
 ## 1.0.0
 
 ### Production Release & Architecture Overhaul

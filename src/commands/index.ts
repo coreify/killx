@@ -12,4 +12,4 @@ export {
 export { runWaitCommand, type WaitCommandOptions } from "./wait";
 export { runWatchCommand, type WatchCommandOptions } from "./watch";
 export { runTraceCommand } from "./trace";
-export { runRunCommand, type RunCommandOptions } from "./run";
+export { isChildRunning, runRunCommand, type RunCommandOptions } from "./run";
