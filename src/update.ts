@@ -72,7 +72,7 @@ export async function checkUpdateManually(
     currentVersion,
     latestVersion: effectiveLatest,
     rateLimited: isRateLimited,
-    releaseUrl: "https://github.com/kiron0/killx/releases/latest",
+    releaseUrl: "https://github.com/coreify/killx/releases/latest",
     updateAvailable,
   };
 }
@@ -117,7 +117,7 @@ export async function checkForUpdate(
   return {
     currentVersion,
     latestVersion,
-    releaseUrl: "https://github.com/kiron0/killx/releases/latest",
+    releaseUrl: "https://github.com/coreify/killx/releases/latest",
   };
 }
 
