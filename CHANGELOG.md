@@ -1,9 +1,5 @@
 # Changelog
 
-## 1.0.1
-
-- Fix the repository, issue tracker and update links, which pointed to a private repository.
-
 ## 1.0.0
 
 ### Production Release & Architecture Overhaul

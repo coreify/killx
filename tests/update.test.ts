@@ -113,7 +113,7 @@ describe("update checks", () => {
       latestVersion: "0.5.0",
       updateAvailable: true,
       rateLimited: false,
-      releaseUrl: "https://github.com/coreify/killx/releases/latest",
+      releaseUrl: "https://github.com/kiron0/killx/releases/latest",
     });
     expect(fetcher).toHaveBeenCalledTimes(1);
 
@@ -128,7 +128,7 @@ describe("update checks", () => {
       latestVersion: "0.5.0",
       updateAvailable: true,
       rateLimited: true,
-      releaseUrl: "https://github.com/coreify/killx/releases/latest",
+      releaseUrl: "https://github.com/kiron0/killx/releases/latest",
     });
     expect(fetcher).toHaveBeenCalledTimes(1);
 
